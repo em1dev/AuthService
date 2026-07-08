@@ -56,4 +56,8 @@ export class RedisCache
         .set(key, JSON.stringify(item));
     }
   };
+
+  public clearItem = async (key: string) => {
+    await this._client.del(key);
+  };
 }

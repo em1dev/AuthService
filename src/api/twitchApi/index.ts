@@ -1,7 +1,6 @@
-import { RedisCache } from '../../cache';
-import { logger } from '../../logger';
 import { apiClient } from '../apiClient';
-import { TokenCodeResponse, TokenRefreshResponse, TokenVerifyResponse, UserDetails } from './types';
+import { getUserInfo } from './getUserInfo';
+import { TokenCodeResponse, TokenRefreshResponse, TokenVerifyResponse } from './types';
 
 interface TwitchError {
   status: number,
@@ -9,52 +8,6 @@ interface TwitchError {
 }
 
 export type TwitchResult<T> = { success: T, error?: undefined } | { error: TwitchError, success?: undefined };
-
-const _getUserInfoInternal = async (id: string, token: string, clientId: string): Promise<TwitchResult<UserDetails | undefined>> => {
-  const resp = await apiClient({
-    url: `https://api.twitch.tv/helix/users?id=${id}`,
-    method: 'GET',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Client-Id': clientId
-    }
-  });
-
-  if (!resp.ok) {
-    const error = await resp.json() as TwitchError;
-    logger.error(error, `Api error ${resp.status}`);
-    return { error };
-  }
-
-  const data = await resp.json() as { data: Array<UserDetails> };
-  const user = data.data.find(user => user.id === id);
-
-  return { success: user };
-};
-
-const getUserInfo = async (id: string, token: string, clientId: string): Promise<TwitchResult<UserDetails | undefined>> => {
-  const cache = RedisCache.getInstance();
-  const cacheKey = `twitch-user-id-${id}`;
-  const cachedUser = await cache.getItem<UserDetails>(cacheKey);
-  if (cachedUser) {
-    // update cache in background
-    _getUserInfoInternal(id, token, clientId)
-      .then(result => {
-        if (result.success) {
-          cache.setItem<UserDetails>(cacheKey, result.success);
-        }
-      });
-
-    return {
-      success: cachedUser
-    };
-  }
-  const result = await _getUserInfoInternal(id, token, clientId);
-  if (result.success) {
-    await cache.setItem<UserDetails>(cacheKey, result.success);
-  }
-  return result;
-};
 
 const authenticateCode = async (
   code: string, clientId: string, clientSecret: string, redirectUrl: string

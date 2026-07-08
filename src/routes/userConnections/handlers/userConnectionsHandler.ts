@@ -4,9 +4,10 @@ import { TwitchApi } from '../../../api/twitchApi';
 import { decrypt } from '../../../encryption';
 import { HandlerApiResult } from '../../../HandlerApiResult';
 import { getAppService } from '../../../repository/appRepository';
-import { getUserConnections } from '../../../repository/connectionRepository';
+import { DbUserConnection, getUserConnections } from '../../../repository/connectionRepository';
 import { ConnectionType, ExternalServiceType } from '../../../repository/types';
 import { getUser } from '../../../repository/userRepository';
+import { logger } from '../../../logger';
 
 interface ConnectionWithUserData {
   profileImageUrl: string
@@ -18,6 +19,94 @@ interface ConnectionWithUserData {
   expiresInMs: number
 }
 
+const parseConnection = async (appId: string, connection: DbUserConnection) => {
+  const appService = await getAppService(appId, ExternalServiceType[connection.type]);
+  if (!appService){
+    logger.error(`Missing app connection type ${connection.type} for app ${appId}`);
+    return;
+  }
+
+  const clientId = decrypt(appService.clientId);
+
+  switch (connection.type) {
+  case ConnectionType.tiktok:
+    return await getTiktokConnectionDetails(connection);
+  case ConnectionType.twitch:
+    return await getTwitchConnectionDetails(connection, clientId);
+  case ConnectionType.youtube:
+    return await getYoutubeConnectionDetails(connection);
+  }
+};
+
+const getYoutubeConnectionDetails = async ({ user_id, expires_at, refresh_token, token, type }: DbUserConnection) => {
+  token = decrypt(token);
+  refresh_token = decrypt(refresh_token);
+
+  const resp = await googleApi.getYoutubeChannel(token, user_id);
+
+  // TODO - handle quota exceeded;
+  if (resp.hasError) {
+    return;
+  }
+
+  const channel = resp.success;
+
+  const connection: ConnectionWithUserData = {
+    displayName: channel.snippet.title,
+    profileImageUrl: channel.snippet.thumbnails.default.url,
+    refreshToken: refresh_token,
+    token: token,
+    type: type,
+    userId: user_id,
+    expiresInMs: expires_at - Date.now()
+  };
+
+  return connection;
+};
+
+const getTiktokConnectionDetails = async ({ user_id, expires_at, refresh_token, token, type }: DbUserConnection) => {
+  token = decrypt(token);
+  refresh_token = decrypt(refresh_token);
+
+  const userData = await TikTokApi.getUserInfo(token);
+  if (!userData.success) return;
+
+  const connection:ConnectionWithUserData = {
+    displayName: userData.success.display_name,
+    profileImageUrl: userData.success.avatar_url,
+    refreshToken: refresh_token,
+    token: token,
+    type: type,
+    userId: user_id,
+    expiresInMs: expires_at - Date.now()
+  };
+
+  return connection;
+};
+
+const getTwitchConnectionDetails = async ({ user_id, expires_at, refresh_token, token, type }: DbUserConnection, clientId: string) => {
+  token = decrypt(token);
+  refresh_token = decrypt(refresh_token);
+
+  const userInfoResponse = await TwitchApi.getUserInfo(user_id, token, clientId);
+  if (userInfoResponse.hasError) return;
+
+  const user = userInfoResponse.user;
+  if (!user) return;
+
+  const connection: ConnectionWithUserData = {
+    displayName: user.display_name,
+    profileImageUrl: user.profile_image_url,
+    refreshToken: refresh_token,
+    token: token,
+    type: type,
+    userId: user_id,
+    expiresInMs: expires_at - Date.now()
+  };
+
+  return connection;
+};
+
 export const userConnectionsHandler = async (appId: string, userId: number)
   : Promise<HandlerApiResult<ConnectionWithUserData[]>> => {
 
@@ -25,88 +114,11 @@ export const userConnectionsHandler = async (appId: string, userId: number)
   if (!user)
     return HandlerApiResult.Error(404, `User ${userId} not found`);
 
-  const data = await getUserConnections(user.id);
+  const dbConnections = await getUserConnections(user.id);
 
-  const connectionsDecrypted = data.map(item => ({
-    ...item,
-    refresh_token: decrypt(item.refresh_token),
-    token: decrypt(item.token)
-  }));
-
-  const connectionsWithUserData:Array<ConnectionWithUserData> = [];
-  const now = Date.now();
-
-  for (const connection of connectionsDecrypted) {
-    let appService = await getAppService(appId, ExternalServiceType[connection.type]);
-    if (!appService)
-      return HandlerApiResult.Error(500, 'Service data missing');
-
-    appService = {
-      ...appService,
-      clientId: decrypt(appService.clientId),
-      clientSecret: decrypt(appService.clientSecret)
-    };
-
-    if (connection.type === ConnectionType.twitch) {
-      const { success: user } = await TwitchApi.getUserInfo(connection.user_id, connection.token, appService.clientId);
-      if (!user)
-        return HandlerApiResult.Error(500, 'Unable to get user for connection details');
-      // TODO - handle expired tokens here
-      connectionsWithUserData.push({
-        displayName: user.display_name,
-        profileImageUrl: user.profile_image_url,
-        refreshToken: connection.refresh_token,
-        token: connection.token,
-        type: connection.type,
-        userId: connection.user_id,
-        expiresInMs: connection.expires_at - now
-      });
-    }
-
-    if (connection.type === ConnectionType.tiktok) {
-      const userData = await TikTokApi.getUserInfo(connection.token);
-      if (!userData.success)
-        return HandlerApiResult.Error(500, 'Unable to get user for connection details');
-      // TODO - handle expired tokens here
-      connectionsWithUserData.push({
-        displayName: userData.success.display_name,
-        profileImageUrl: userData.success.avatar_url,
-        refreshToken: connection.refresh_token,
-        token: connection.token,
-        type: connection.type,
-        userId: connection.user_id,
-        expiresInMs: connection.expires_at - now
-      });
-    }
-
-    if (connection.type == ConnectionType.youtube) {
-      const resp = await googleApi.getYoutubeChannel(connection.token, connection.user_id);
-
-      if (resp.hasError) {
-        switch (resp.error)
-        {
-        case 'NotFound':
-          return HandlerApiResult.Error(500, 'No youtube channel found');
-        case 'QuotaExceeded':
-          return HandlerApiResult.Error(500, 'Youtube quota exceeded'); // should still return twitch credentials
-        case 'BadRequest':
-          return HandlerApiResult.Error(500, 'Youtube api error');
-        }
-      }
-
-      const channel = resp.success;
-
-      connectionsWithUserData.push({
-        displayName: channel.snippet.title,
-        profileImageUrl: channel.snippet.thumbnails.default.url,
-        refreshToken: connection.refresh_token,
-        token: connection.token,
-        type: connection.type,
-        userId: connection.user_id,
-        expiresInMs: connection.expires_at - now
-      });
-    }
-  }
+  const connectionsWithUserData = (await Promise
+    .all(dbConnections.map((connection) => parseConnection(appId, connection))))
+    .filter(c => c != undefined);
 
   return HandlerApiResult.Success(200, connectionsWithUserData);
 };

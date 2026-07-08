@@ -34,22 +34,22 @@ const getAllConnectionsAboutToExpire = async (timeUntilExpiresInMs: number) => {
   return connections;
 };
 
-const getUserConnections = async (userId: number) => {
-    interface ConnectionData {
-      token: string,
-      expires_at: number,
-      refresh_token: string,
-      user_id: string,
-      type: ConnectionType
-    }
+export interface DbUserConnection {
+  token: string,
+  expires_at: number,
+  refresh_token: string,
+  user_id: string,
+  type: ConnectionType
+}
 
-    const connections = await db.all<ConnectionData>(`
+const getUserConnections = async (userId: number) => {
+  const connections = await db.all<DbUserConnection>(`
       SELECT token, refresh_token, user_id, type, expires_at
       FROM ${Tables.connection}
       WHERE fk_user_id = $userId
     `, { $userId: userId });
 
-    return connections;
+  return connections;
 };
 
 const getUserConnection = async (userId: number, connectionType: ConnectionType) => {

@@ -31,7 +31,9 @@ export interface UserDetails {
   description: string,
   profile_image_url: string,
   offline_image_url: string,
-  view_count: number,
-  email: string,
+  /**
+    Requires `user:read:email` scope
+  */
+  email?: string,
   created_at: string
 }

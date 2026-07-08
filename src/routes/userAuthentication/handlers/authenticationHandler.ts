@@ -134,8 +134,8 @@ const handleTwitchAuth = async (code: string, service: ExternalServiceDto, redir
   }
   const { login, user_id } = tokenVerifyResponse.success;
 
-  const { success: user } = await TwitchApi.getUserInfo(user_id, access_token, service.clientId);
-  if (!user) {
+  const userInfoResp = await TwitchApi.getUserInfo(user_id, access_token, service.clientId);
+  if (userInfoResp.hasError || !userInfoResp.user) {
     logger.error('Unable to get user information after authentication');
     return null;
   }
@@ -146,8 +146,8 @@ const handleTwitchAuth = async (code: string, service: ExternalServiceDto, redir
     expiresIn: expires_in,
     login,
     userId: user_id,
-    displayName: user.display_name,
-    profileImageUrl: user.profile_image_url
+    displayName: userInfoResp.user.display_name,
+    profileImageUrl: userInfoResp.user.profile_image_url
   };
 };
 
