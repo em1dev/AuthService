@@ -1,8 +1,6 @@
 {
   "name": "auth-server",
   "version": "1.0.0",
-  "main": "index.js",
-  "license": "MIT",
   "engines": {
     "node": ">=24"
   },
@@ -10,8 +8,8 @@
     "dev": "nodemon ./src/index.ts | pino-pretty --singleLine -o \"{req.method} {req.url} {res.statusCode} {msg}\"",
     "lint": "tsc --noEmit && eslint .",
     "build": "tsc",
-    "start": "node ./dist | pino-pretty --singleLine -o \"{req.method} {req.url} {res.statusCode} {msg}\"",
-    "migrate": "node ./dist/migrateDb.js | pino-pretty"
+    "start": "node ./dist/src | pino-pretty --singleLine -o \"{req.method} {req.url} {res.statusCode} {msg}\"",
+    "migrate": "node ./dist/src/migrateDb.js | pino-pretty"
   },
   "dependencies": {
     "@vscode/sqlite3": "5.1.12-vscode",

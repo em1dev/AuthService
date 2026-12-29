@@ -1,3 +1,5 @@
+name: auth
+
 services:
   auth-api:
     build: .

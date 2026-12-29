@@ -1,13 +1,19 @@
-import { TOKEN_REFRESH_SETTINGS } from '../../config';
 import { decrypt, encrypt } from '../../encryption';
 import { logger } from '../../logger';
 import { ExternalServiceDto, getAppServices } from '../../repository/appRepository';
 import { deleteUserConnection, getAllConnectionsAboutToExpire, updateUserConnection } from '../../repository/connectionRepository';
 import { TokenRefreshService } from '../../tokenRefreshService';
+import { Task } from './types';
 
-export const refreshTokens = async () => {
+const updateThresholdInSeconds = 1200; // 20 minutes before expiry
+const interval= '*/5 * * * *'; // every 5 minutes
+
+// youtube toke lasts around 1 hour or less
+// twitch lasts around 4 hours
+
+const refreshTokens = async () => {
   try {
-    const connections = await getAllConnectionsAboutToExpire(TOKEN_REFRESH_SETTINGS.updateThreshold);
+    const connections = await getAllConnectionsAboutToExpire(updateThresholdInSeconds);
     if (connections.length === 0) return;
     logger.info(`Refreshing ${connections.length} connections`);
     // app services will be cached as we iterate,
@@ -64,4 +70,10 @@ export const refreshTokens = async () => {
   } catch (e) {
     logger.error(e);
   }
+};
+
+export const refreshTokensTask: Task = {
+  action: refreshTokens,
+  name: 'refresh-tokens',
+  interval
 };

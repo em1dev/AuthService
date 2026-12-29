@@ -1,11 +1,13 @@
 {
   "include": [
-    "src"
+    "./src/scheduler/index.ts",
+    "./src/migrateDb.ts",
+    "./src/index.ts"
   ],
   "compilerOptions": {
     "target": "ES2024", /* Set the JavaScript language version for emitted JavaScript and include compatible library declarations. */
     "module": "CommonJS", /* Specify what module code is generated. */
-    "rootDir": "./src", /* Specify the root folder within your source files. */
+    "rootDir": "./", /* Specify the root folder within your source files. */
     "esModuleInterop": true, /* Emit additional JavaScript to ease support for importing CommonJS modules. This enables 'allowSyntheticDefaultImports' for type compatibility. */
     "forceConsistentCasingInFileNames": true, /* Ensure that casing is correct in imports. */
     "strict": true, /* Enable all strict type-checking options. */

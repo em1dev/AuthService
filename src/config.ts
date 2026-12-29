@@ -17,9 +17,3 @@ if (
 ){
   throw new Error('Missing env variables');
 }
-
-export const TOKEN_REFRESH_SETTINGS = {
-  // https://cron.help/#*/10_*_*_*_*
-  updateInterval: '*/10 * * * *', // every 10 minutes
-  updateThreshold: 1800 // 30 minutes before expiry
-};

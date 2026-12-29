@@ -1,18 +1,24 @@
 import cron from 'node-cron';
-import { refreshTokens } from './tasks/refreshTokens';
-import { TOKEN_REFRESH_SETTINGS } from '../config';
 import { logger } from '../logger';
+import { Task } from './tasks/types';
+import { refreshTokensTask } from './tasks/refreshTokens';
 
-const startScheduler = async () => {
-  const isValidExpression = cron.validate(TOKEN_REFRESH_SETTINGS.updateInterval);
-  if (!isValidExpression) throw new Error('Invalid cron expression');
+const tasks: Task[] = [
+  refreshTokensTask
+];
 
-  logger.info(`Started token refresh schedule for ${TOKEN_REFRESH_SETTINGS.updateInterval}`);
-  const task = cron.schedule(TOKEN_REFRESH_SETTINGS.updateInterval, refreshTokens, {
-    noOverlap: true
-  });
-  await task.execute(); // run now
-  logger.info('Refresh completed');
+const start = () => {
+  for (const task of tasks) {
+    logger.info(`Registered schedule task ${task.name} for every ${task.interval}`);
+
+    const isValidSyntax = cron.validate(task.interval);
+    if (!isValidSyntax) throw new Error(`Invalid cron syntax ${task.interval} for task ${task.name}`);
+
+    const scheduledTask = cron.schedule(task.interval, task.action, {
+      noOverlap: true
+    });
+    scheduledTask.execute();
+  }
 };
 
-startScheduler();
+start();
