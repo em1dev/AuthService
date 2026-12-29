@@ -1,65 +1,83 @@
+import { Service } from '../../../../prisma/client/enums';
 import { googleApi } from '../../../api/googleApi';
 import { TwitchApi } from '../../../api/twitchApi';
 import { decrypt, encrypt } from '../../../encryption';
 import { HandlerApiResult } from '../../../HandlerApiResult';
 import { logger } from '../../../logger';
-import { getAppService } from '../../../repository/appRepository';
-import { deleteUserConnection, getUserConnection, updateUserConnection } from '../../../repository/connectionRepository';
-import { ConnectionType, ExternalServiceType } from '../../../repository/types';
-import { getUser } from '../../../repository/userRepository';
+import { db } from '../../../repository/prismaDb';
 import { TokenRefreshService } from '../../../tokenRefreshService';
 
 export const revokeConnectionTokenHandler = async (
-  userId: number, appId: string, connectionTypeId: ConnectionType
+  userId: number, appId: string, serviceType: Service
 ): Promise<HandlerApiResult<null>> =>
 {
-  const user = await getUser(userId, appId);
+  const user = db.user.findUnique({
+    where: {
+      id: userId,
+      appId
+    }
+  });
+
   if (!user)
     return HandlerApiResult.Error(404, `User ${userId} not found`);
 
-  const connection = await getUserConnection(userId, connectionTypeId);
+  const connection = await db.connection.findFirst({
+    where: {
+      fkUserId: userId,
+      service: {
+        type: serviceType
+      }
+    },
+    include: {
+      service: true
+    }
+  });
+
   if (!connection)
-    return HandlerApiResult.Error(404, `Connection ${connectionTypeId} for user ${userId} not found`);
+    return HandlerApiResult.Error(404, `Connection ${serviceType} for user ${userId} not found`);
 
-  const service = await getAppService(appId, ExternalServiceType[connectionTypeId]);
-  if (!service)
-    return HandlerApiResult.Error(404, 'This app does not support this external service');
+  const service = connection.service;
 
-  service.clientId = decrypt(service.clientId);
-  service.clientSecret = decrypt(service.clientSecret);
-  connection.token = decrypt(connection.token);
-  connection.refreshToken = decrypt(connection.refreshToken);
+  const refreshToken = decrypt(connection.refreshToken);
+  const token = decrypt(connection.token);
+  const clientId = decrypt(service.clientId);
+  const clientSecret = decrypt(service.clientSecret);
 
-  if (service.type == ExternalServiceType.youtube)
+  if (serviceType == Service.youtube)
   {
-    const okResp = await googleApi.revokeToken(connection.token);
+    const okResp = await googleApi.revokeToken(token);
     if (!okResp)
       logger.info('Error revoking youtube token');
 
-    await deleteUserConnection(userId, connectionTypeId);
+    // refresh token is invalid after revoking token so we must delete connection
+    await db.connection.delete({ where: { id: connection.id } });
     return HandlerApiResult.Success(200, null);
   }
 
-  if (service.type == ExternalServiceType.twitch)
+  if (serviceType == Service.twitch)
   {
-    const resp = await TwitchApi.revokeToken(connection.token, service.clientId);
+    const resp = await TwitchApi.revokeToken(token, clientId);
     if (resp.error)
       logger.info(resp.error, 'Error revoking token');
 
-    const refreshResult = await TokenRefreshService.getRefreshToken(service, connectionTypeId, connection.refreshToken);
+    const refreshResult = await TokenRefreshService.getRefreshToken(clientId, clientSecret, serviceType, refreshToken);
 
     if (!refreshResult) {
-      logger.error(`Failed refreshing token for user ${userId} with connection ${connection.type} for app ${appId}`);
-      await deleteUserConnection(userId, connectionTypeId);
+      logger.error(`Failed refreshing token for user ${userId} with connection ${serviceType} for app ${appId}`);
+      await db.connection.delete({ where: { id: connection.id } });
       return HandlerApiResult.Error(400, 'Token revoked but unable to refresh new token');
     }
 
-    await updateUserConnection(
-      connection.id,
-      encrypt(refreshResult.token),
-      encrypt(refreshResult.refreshToken),
-      refreshResult.expiresAt
-    );
+    await db.connection.update({
+      where: {
+        id: connection.id
+      },
+      data: {
+        token: encrypt(refreshResult.token),
+        refreshToken: encrypt(refreshResult.refreshToken),
+        expiresAt: new Date(refreshResult.expiresAt)
+      }
+    });
 
     return HandlerApiResult.Success(200, null);
   }

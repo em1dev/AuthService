@@ -1,4 +1,4 @@
-import { ExternalServiceType } from '../repository/types';
+import { Service } from '../../prisma/client/enums';
 
 const googleUrl = (clientId: string, redirectUrl: string, scopes: string[]) =>
 {
@@ -51,15 +51,15 @@ const tiktokUrl = (clientId: string, redirectUrl: string, scopes: string[]) =>
   return url.toString();
 };
 
-const generateUrl = (clientId: string, redirectUrl: string, scopes: string[], type: ExternalServiceType) =>
+const generateUrl = (clientId: string, redirectUrl: string, scopes: string[], type: Service) =>
 {
   switch (type)
   {
-  case ExternalServiceType.twitch:
+  case Service.twitch:
     return twitchUrl(clientId, redirectUrl, scopes);
-  case ExternalServiceType.tiktok:
+  case Service.tiktok:
     return tiktokUrl(clientId, redirectUrl, scopes);
-  case ExternalServiceType.youtube:
+  case Service.youtube:
     return googleUrl(clientId, redirectUrl, scopes);
   }
 };

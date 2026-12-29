@@ -1,9 +1,8 @@
+import { Service } from '../../prisma/client/enums';
 import { googleApi } from '../api/googleApi';
 import { TikTokApi } from '../api/tiktokApi';
 import { TwitchApi } from '../api/twitchApi';
 import { logger } from '../logger';
-import { ExternalServiceDto } from '../repository/appRepository';
-import { ConnectionType } from '../repository/types';
 
 export interface RefreshTokenResult {
   token: string,
@@ -19,12 +18,13 @@ const calculateExpiryDate = (expiresIn: number) => {
 };
 
 const getRefreshToken = async (
-  service: ExternalServiceDto,
-  type: ConnectionType,
+  clientId: string,
+  clientSecret: string,
+  type: Service,
   refreshToken: string
 ): Promise<RefreshTokenResult | null> => {
-  if (type === ConnectionType.tiktok) {
-    const data = await TikTokApi.refreshToken(refreshToken, service.clientId, service.clientSecret);
+  if (type === Service.tiktok) {
+    const data = await TikTokApi.refreshToken(refreshToken, clientId, clientSecret);
     if (data.error) {
       logger.error(data);
       logger.error(`Error refreshing token for service ${type}`);
@@ -38,8 +38,8 @@ const getRefreshToken = async (
     };
   }
 
-  if (type === ConnectionType.twitch) {
-    const data = await TwitchApi.refreshToken(refreshToken, service.clientId, service.clientSecret);
+  if (type === Service.twitch) {
+    const data = await TwitchApi.refreshToken(refreshToken, clientId, clientSecret);
     if (data.error){
       logger.error(data, `Error refreshing token for service ${type}`);
       return null;
@@ -52,8 +52,8 @@ const getRefreshToken = async (
     };
   }
 
-  if (type == ConnectionType.youtube) {
-    const data = await googleApi.refreshToken(refreshToken, service.clientId, service.clientSecret);
+  if (type == Service.youtube) {
+    const data = await googleApi.refreshToken(refreshToken, clientId, clientSecret);
     if (!data) {
       logger.error(data, `Error refreshing token for service ${type}`);
       return null;

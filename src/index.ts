@@ -54,5 +54,3 @@ process.on('SIGTERM', () => {
     logger.info('Server has closed');
   });
 });
-
-import './scheduler';

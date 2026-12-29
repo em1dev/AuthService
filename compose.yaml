@@ -1,6 +1,34 @@
 name: auth
 
 services:
+  auth-db-migrations:
+    build: .
+    command: pnpm migrate deploy
+    environment:
+      - POSTGRESQL_URL=postgresql://db:db@auth-db:5432/authdb
+    depends_on:
+      auth-db:
+        condition: service_healthy
+
+  auth-scheduler:
+    build: .
+    command: pnpm start:scheduler
+    restart: unless-stopped
+    environment:
+      - PORT=80
+      - SQLITE_DB_PATH=/db/database.db
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - TOKEN_ISSUER=${TOKEN_ISSUER}
+      - REDIS_URL=redis://redis-cache:6379
+      - POSTGRESQL_URL=postgresql://db:db@auth-db:5432/authdb
+    depends_on:
+      auth-db-migrations:
+        condition: service_completed_successfully
+      auth-db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+
   auth-api:
     build: .
     restart: unless-stopped
@@ -18,6 +46,7 @@ services:
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - TOKEN_ISSUER=${TOKEN_ISSUER}
       - REDIS_URL=redis://redis-cache:6379
+      - POSTGRESQL_URL=postgresql://db:db@auth-db:5432/authdb
     volumes:
       - database-data:/db
     networks:
@@ -25,7 +54,28 @@ services:
       - internal
       - default
     depends_on:
-      - redis-cache
+      auth-db-migrations:
+        condition: service_completed_successfully
+      auth-db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+
+  auth-db:
+    image: postgres:18-alpine
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+    volumes:
+      - auth-db-data:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: authdb
+      POSTGRES_USER: db
+      POSTGRES_PASSWORD: db
 
   redis-cache:
     image: redis:7-alpine
@@ -44,6 +94,7 @@ services:
 volumes:
   database-data:
   redis-data:
+  auth-db-data:
 
 networks:
   internal:

@@ -16,6 +16,7 @@ RUN pnpm run build
 FROM base
 COPY --from=prod /app/node_modules /app/node_modules
 COPY --from=prod /app/dist /app/dist
-COPY package.json pnpm-workspace.yaml /app/
+COPY package.json pnpm-workspace.yaml prisma.config.ts /app/
+COPY prisma /app/prisma
 
 CMD ["pnpm", "start"]

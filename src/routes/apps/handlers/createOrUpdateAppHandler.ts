@@ -1,42 +1,79 @@
+import { Service } from '../../../../prisma/client/enums';
 import { decrypt, encrypt } from '../../../encryption';
 import { HandlerApiResult } from '../../../HandlerApiResult';
-import { createOrUpdateApp, CreateOrUpdateStatus, getAppServices } from '../../../repository/appRepository';
-import { ExternalServiceType } from '../../../repository/types';
+import { db } from '../../../repository/prismaDb';
 
 type CreateOrUpdateHandlerResult = Array<{
   id: number,
   clientId: string,
   clientSecret: string,
-  type: ExternalServiceType
+  type: Service
 }>
 
 export const createOrUpdateAppHandler = async (
   appName: string,
   externalServices: Array<{
-    type: ExternalServiceType,
+    type: Service,
     clientSecret: string,
     clientId: string
   }>): Promise<HandlerApiResult<CreateOrUpdateHandlerResult>> => {
 
-  const newExternalServicesEncrypted = externalServices.map(service => ({
-    ...service,
-    clientSecret: encrypt(service.clientSecret),
-    clientId: encrypt(service.clientId)
-  }));
+  const existingServices = await db.externalService.findMany({
+    where: {
+      appId: appName
+    }
+  });
 
-  const createStatus = await createOrUpdateApp(appName, newExternalServicesEncrypted);
-  if (createStatus == CreateOrUpdateStatus.Failed) {
-    return HandlerApiResult.Error(500, 'Unable to create service');
-  }
+  const newServices = externalServices
+    .filter(s => existingServices.findIndex((es => es.type == s.type)) == -1)
+    .map(s => ({
+      ...s,
+      clientId: encrypt(s.clientId),
+      clientSecret: encrypt(s.clientSecret)
+    }));
 
-  const statusCode = createStatus == CreateOrUpdateStatus.Created ? 201 : 200;
+  const servicesToUpdate = externalServices
+    .filter(s => existingServices.findIndex((es => es.type == s.type)) != -1)
+    .map(s => ({
+      ...s,
+      clientId: encrypt(s.clientId),
+      clientSecret: encrypt(s.clientSecret)
+    }));
 
-  const servicesEncrypted = await getAppServices(appName);
-  const servicesDecrypted = servicesEncrypted.map(service => ({
+  await db.app.upsert({
+    where: {
+      id: appName
+    },
+    create: {
+      id: appName,
+      extenalServices: {
+        create: newServices
+      }
+    },
+    update: {
+      extenalServices: {
+        create: newServices,
+        updateMany: servicesToUpdate.map(s => ({
+          data: s,
+          where: {
+            type: s.type
+          }
+        }))
+      }
+    }
+  });
+
+  const services = await db.externalService.findMany({
+    where: {
+      appId: appName
+    }
+  });
+
+  const servicesDecrypted = services.map(service => ({
     ...service,
     clientSecret: decrypt(service.clientSecret),
     clientId: decrypt(service.clientId)
   }));
 
-  return HandlerApiResult.Success(statusCode, servicesDecrypted);
+  return HandlerApiResult.Success(200, servicesDecrypted);
 };

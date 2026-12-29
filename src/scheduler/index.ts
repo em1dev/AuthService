@@ -1,10 +1,13 @@
 import cron from 'node-cron';
 import { logger } from '../logger';
 import { Task } from './tasks/types';
-import { refreshTokensTask } from './tasks/refreshTokens';
+import { verifyTwitchTokenTask } from './tasks/verifyTwitchTokens';
+import { refreshOtherTokensTask } from './tasks/refreshOtherTokens';
+
 
 const tasks: Task[] = [
-  refreshTokensTask
+  verifyTwitchTokenTask,
+  refreshOtherTokensTask
 ];
 
 const start = () => {

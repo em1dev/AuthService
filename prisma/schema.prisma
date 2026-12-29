@@ -1,0 +1,79 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "./client"
+}
+
+enum Service {
+  twitch
+  youtube
+  tiktok
+}
+
+model App {
+  id String @id
+  users User[]
+  extenalServices ExternalService[]
+}
+
+model User {
+  id Int @id @default(autoincrement())
+  app App @relation(fields: [appId], references: [id])
+  appId String
+
+  loginIdentities LoginIdentity[]
+  connections Connection[]
+}
+
+model ExternalService {
+  id Int @id @default(autoincrement())
+  type Service
+  clientSecret String
+  clientId String
+
+  app App @relation(fields: [appId], references: [id])
+  appId String
+
+  loginIdentities LoginIdentity[]
+  connections Connection[]
+}
+
+model Connection {
+  id Int @id @default(autoincrement())
+  token String
+  refreshToken String
+  expiresAt DateTime
+  userId String
+  displayName String
+  profileImageUrl String
+
+  service ExternalService @relation(fields: [fkServiceId], references: [id])
+  fkServiceId Int
+
+  user User @relation(fields: [fkUserId], references: [id])
+  fkUserId Int
+}
+
+model LoginIdentity {
+  id Int @id @default(autoincrement())
+  userId String
+  userLogin String
+  displayName String
+  profileImageUrl String
+
+  service ExternalService @relation(fields: [fkServiceId], references: [id])
+  fkServiceId Int
+
+  user User @relation(fields: [fkUserId], references: [id])
+  fkUserId Int
+}
+
+model KeyStore {
+  id Int @id @default(autoincrement())
+  publicKey String
+  privateKey String
+  createdAt DateTime
+}

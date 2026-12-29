@@ -38,6 +38,9 @@ app.post('/:appId/authenticate/:providerId/authUrl', async (req, res) => {
   result.sendResult(res);
 });
 
+/**
+ * Verify a jwt token provided by this auth service
+ */
 app.post('/token/verify', async (req, res) => {
   const { token } = z
     .object({ token: z.string() })
@@ -45,8 +48,5 @@ app.post('/token/verify', async (req, res) => {
 
   const result = await verifyToken(token);
 
-  if (!result) {
-    return res.status(403).send();
-  }
-  return res.status(200).send();
+  return res.status(result ? 200 : 403).send();
 });

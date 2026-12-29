@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { app } from '../..';
-import { connectAccountHandler } from './handlers/connectAccountHandler';
 import { deleteUserConnectionHandler } from './handlers/deleteUserConnectionHandler';
 import { userConnectionsHandler } from './handlers/userConnectionsHandler';
 import { revokeConnectionTokenHandler } from './handlers/revokeConnectionTokenHandler';
-import { ConnectionType } from '../../repository/types';
+import { connectAccountHandler } from './handlers/addUserConnectionHandler.ts';
+import { Service } from '../../../prisma/client/enums';
 
 /**
  * Add a connection to a user
@@ -16,7 +16,7 @@ app.post('/:appId/user/:userId/connection/:connectionTypeId', async (req, res) =
   }).parse(req.body);
 
   const appId = req.params.appId.toLowerCase();
-  const connectionType = z.enum(ConnectionType).parse(req.params.connectionTypeId.toLowerCase());
+  const connectionType = z.enum(Service).parse(req.params.connectionTypeId.toLowerCase());
   const userId = Number.parseInt(req.params.userId);
 
   if (isNaN(userId))
@@ -31,7 +31,7 @@ app.post('/:appId/user/:userId/connection/:connectionTypeId', async (req, res) =
  */
 app.delete('/:appId/user/:userId/connection/:connectionTypeId', async (req, res) => {
   const appId = req.params.appId.toLowerCase();
-  const connectionType = z.enum(ConnectionType).parse(req.params.connectionTypeId.toLowerCase());
+  const connectionType = z.enum(Service).parse(req.params.connectionTypeId.toLowerCase());
   const userId = Number.parseInt(req.params.userId);
 
   if (isNaN(userId))
@@ -46,7 +46,7 @@ app.delete('/:appId/user/:userId/connection/:connectionTypeId', async (req, res)
  */
 app.delete('/:appId/user/:userId/connection/:connectionTypeId/revoke', async (req, res) => {
   const appId = req.params.appId.toLowerCase();
-  const connectionType = z.enum(ConnectionType).parse(req.params.connectionTypeId.toLowerCase());
+  const connectionType = z.enum(Service).parse(req.params.connectionTypeId.toLowerCase());
   const userId = Number.parseInt(req.params.userId);
 
   if (isNaN(userId))

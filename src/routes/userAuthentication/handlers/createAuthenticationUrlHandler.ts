@@ -1,24 +1,26 @@
+import { Service } from '../../../../prisma/client/enums';
 import { decrypt } from '../../../encryption';
 import { HandlerApiResult } from '../../../HandlerApiResult';
-import { getApp, getAppService } from '../../../repository/appRepository';
-import { ExternalServiceType } from '../../../repository/types';
+import { db } from '../../../repository/prismaDb';
 import { urlGenerator } from '../../../urlGenerator';
 
 
 export const createAuthenticationUrlHandler = async (
-  appId: string, redirectUrl: string, scopes: string[], providerId: ExternalServiceType
+  appId: string, redirectUrl: string, scopes: string[], serviceType: Service
 ):Promise<HandlerApiResult<{ authUrl: string }>> => {
 
-  const app = getApp(appId);
-  if (!app)
-    return HandlerApiResult.Error(404, 'App not found');
+  const service = await db.externalService.findFirst({
+    where: {
+      appId,
+      type: serviceType
+    }
+  });
 
-  const service = await getAppService(appId, providerId);
   if (!service)
-    return HandlerApiResult.Error(400, 'App does not support this service');
+    return HandlerApiResult.Error(400, 'Service or app not found');
 
   const clientId = decrypt(service.clientId);
-  const url = urlGenerator.generateUrl(clientId, redirectUrl, scopes, providerId);
+  const url = urlGenerator.generateUrl(clientId, redirectUrl, scopes, serviceType);
 
   if (!url)
     return HandlerApiResult.Error(400, 'Not implemented');

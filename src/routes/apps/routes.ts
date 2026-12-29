@@ -3,7 +3,7 @@ import { app } from '../..';
 import { createOrUpdateAppHandler } from './handlers/createOrUpdateAppHandler';
 import { getAppServicesHandler } from './handlers/getAppServicesHandler';
 import { getApps } from './handlers/getAppsHandler';
-import { ExternalServiceType } from '../../repository/types';
+import { Service } from '../../../prisma/client/enums';
 
 /**
  * Get apps
@@ -32,12 +32,12 @@ app.get('/app/:nameId', async (req, res) => {
 app.post('/app/:nameId', async (req, res) => {
   const name = z.string().min(3).max(200).parse(req.params.nameId);
   const requestSchema = z.array(z.object({
-    type: z.enum(ExternalServiceType),
+    type: z.enum(Service),
     clientSecret: z.string(),
     clientId: z.string()
   }));
-  const externalService = requestSchema.parse(req.body);
+  const externalServices = requestSchema.parse(req.body);
 
-  const result = await createOrUpdateAppHandler(name, externalService);
+  const result = await createOrUpdateAppHandler(name, externalServices);
   return result.sendResult(res);
 });
